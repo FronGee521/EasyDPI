@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Data path:  apps -> TUN -> hev-socks5-tunnel (JNI) -> 127.0.0.1:PORT -> ByeDPI (child process) -> network
  * The app's own UID is excluded from the VPN, so ByeDPI's outgoing sockets bypass the TUN.
+ * hev does NOT close an externally supplied TUN fd (src/hev-socks5-tunnel.c), so we close it after stopping.
  */
 class ByeDpiHevEngine(private val context: Context) : NetworkEngine {
     companion object {
@@ -39,6 +40,7 @@ class ByeDpiHevEngine(private val context: Context) : NetworkEngine {
     private var pump: Job? = null
     private var tun: ParcelFileDescriptor? = null
     private var tunnelStarted = false
+    private val hevLog get() = File(context.filesDir, "hev.log")
 
     override suspend fun start(config: EngineConfig, establishTun: () -> ParcelFileDescriptor?) =
         withContext(Dispatchers.IO) {
@@ -48,32 +50,47 @@ class ByeDpiHevEngine(private val context: Context) : NetworkEngine {
             }
             try {
                 startProxy(config)
+                EngineRuntime.log("step: proxy ready, creating TUN")
                 val fd = establishTun() ?: error("VPN permission was revoked or the TUN could not be created")
                 tun = fd
                 val conf = File(context.filesDir, "hev-socks5-tunnel.yml").also { it.writeText(hevConfig()) }
-                TProxyService.TProxyStartService(conf.absolutePath, fd.fd)
+                hevLog.delete()
+                EngineRuntime.log("step: starting tunnel (fd ${fd.fd})")
+                if (!TProxyService.TProxyStartService(conf.absolutePath, fd.fd)) error("hev-socks5-tunnel refused to start")
                 tunnelStarted = true
-                EngineRuntime.log("tunnel: started (mtu $MTU)")
-                delay(300)
+                delay(500)
+                if (!TProxyService.TProxyIsRunning()) error("tunnel stopped right after start")
                 val p = proc
                 if (p == null || !p.isAlive) error("ByeDPI exited right after the tunnel started")
+                EngineRuntime.log("tunnel: running (mtu $MTU, scope ${config.scope}, quic ${config.quic})")
             } catch (t: Throwable) {
+                dumpHevLog()
                 stopInternal()
                 throw t
             }
         }
 
+    private fun writeHosts(config: EngineConfig): String? {
+        if (config.scope != "LISTS") return null
+        val domains = config.domains.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        if (domains.isEmpty()) {
+            EngineRuntime.log("scope: LISTS has no domains (enable a platform or add hosts); applying to all traffic")
+            return null
+        }
+        return File(context.filesDir, "hosts.txt").also { it.writeText(domains.joinToString("\n") + "\n") }.absolutePath
+    }
+
     private suspend fun startProxy(config: EngineConfig) {
         val exe = File(context.applicationInfo.nativeLibraryDir, BYEDPI)
-        val cmd = listOf(exe.absolutePath, "--ip", "127.0.0.1", "--port", PORT.toString()) + config.byedpiArgs
-        EngineRuntime.log("byedpi: ${cmd.drop(1).joinToString(" ")}")
-        val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        val args = ByeDpiArgs.build(config, PORT, writeHosts(config))
+        EngineRuntime.log("byedpi: ${args.joinToString(" ")}")
+        val p = ProcessBuilder(listOf(exe.absolutePath) + args).redirectErrorStream(true).start()
         proc = p
         pump = scope.launch {
             runCatching { p.inputStream.bufferedReader().forEachLine { EngineRuntime.log("byedpi: $it") } }
         }
         repeat(50) {                       // up to ~5 s
-            if (!p.isAlive) error("ByeDPI exited with code ${p.exitValue()}")
+            if (!p.isAlive) error("ByeDPI exited with code ${p.exitValue()} (check the arguments in the log)")
             val ok = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", PORT), 200) } }.isSuccess
             if (ok) { EngineRuntime.log("byedpi: listening on 127.0.0.1:$PORT"); return }
             delay(100)
@@ -89,6 +106,7 @@ class ByeDpiHevEngine(private val context: Context) : NetworkEngine {
         socks5:
           port: $PORT
           address: 127.0.0.1
+          udp: 'udp'
         mapdns:
           address: $DNS_V4
           port: 53
@@ -96,8 +114,13 @@ class ByeDpiHevEngine(private val context: Context) : NetworkEngine {
           netmask: 255.192.0.0
           cache-size: 10000
         misc:
+          log-file: ${hevLog.absolutePath}
           log-level: warn
     """.trimIndent() + "\n"
+
+    private fun dumpHevLog() {
+        runCatching { hevLog.readLines().takeLast(15).forEach { EngineRuntime.log("hev: $it") } }
+    }
 
     override suspend fun stop() = withContext(Dispatchers.IO) { stopInternal() }
 

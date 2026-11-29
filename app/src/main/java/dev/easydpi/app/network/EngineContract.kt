@@ -7,7 +7,10 @@ data class EngineConfig(
     val byedpiArgs: List<String>,
     val enabledPlatforms: Set<String>,
     val dnsMode: String,
-    val customDns: String
+    val customDns: String,
+    val scope: String,
+    val quic: String,
+    val domains: List<String>
 )
 
 sealed interface EngineStatus {

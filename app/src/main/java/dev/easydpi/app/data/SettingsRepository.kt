@@ -14,13 +14,16 @@ class SettingsRepository(private val context: Context) {
         val dns = stringPreferencesKey("dns")
         val auto = booleanPreferencesKey("auto")
         val profile = stringPreferencesKey("profile")
+        val scope = stringPreferencesKey("scope")
+        val quic = stringPreferencesKey("quic")
         val platforms = stringSetPreferencesKey("platforms")
         val hosts = stringSetPreferencesKey("hosts")
         val profiles = stringSetPreferencesKey("profiles")
     }
     val settings: Flow<AppSettings> = context.store.data.map { p ->
         AppSettings(p[K.lang] ?: "EN", p[K.dnsMode] ?: "SYSTEM",
-            p[K.dns] ?: "", p[K.auto] ?: false, p[K.profile] ?: "default")
+            p[K.dns] ?: "", p[K.auto] ?: false, p[K.profile] ?: "default",
+            p[K.scope] ?: "ALL", p[K.quic] ?: "BLOCK")
     }
     val enabledPlatforms: Flow<Set<String>> = context.store.data.map {
         it[K.platforms] ?: defaultPlatforms.filter { e -> e.enabled }.map { e -> e.id }.toSet()
@@ -35,11 +38,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateSettings(f: (AppSettings) -> AppSettings) {
         context.store.edit { p ->
             val old = AppSettings(p[K.lang] ?: "EN", p[K.dnsMode] ?: "SYSTEM",
-                p[K.dns] ?: "", p[K.auto] ?: false, p[K.profile] ?: "default")
+                p[K.dns] ?: "", p[K.auto] ?: false, p[K.profile] ?: "default",
+            p[K.scope] ?: "ALL", p[K.quic] ?: "BLOCK")
             val n = f(old)
             p[K.lang] = n.language; p[K.dnsMode] = n.dnsMode
             p[K.dns] = n.customDns; p[K.auto] = n.autoStart
             p[K.profile] = n.defaultProfileId
+            p[K.scope] = n.scope; p[K.quic] = n.quic
         }
     }
     suspend fun setPlatform(id: String, enabled: Boolean) {

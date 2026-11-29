@@ -1,0 +1,29 @@
+
+--disorder 1
+--disorder 1+s
+--disorder 3+s
+--split 1+s
+--split 3+s
+--oob 1
+--oob 3+s
+--disoob 3+s
+--tlsrec 1+s
+--tlsrec 3+s
+--split 1+s --tlsrec 1+s
+--disorder 1 --tlsrec 1+s
+--disorder 3+s --tlsrec 3+s
+--oob 3+s --tlsrec 3+s
+--disoob 3+s --tlsrec 3+s
+--split 1+s --disorder 3+s
+--fake -1 --ttl 8
+--fake -1 --ttl 5
+--fake -1 --ttl 10
+--fake -1 --md5sig
+--fake 1+s --ttl 8
+--fake -1 --ttl 8 --tlsrec 1+s
+--fake -1 --ttl 8 --disorder 1+s
+--fake -1 --ttl 8 --fake-tls-mod rand
+--fake -1 --ttl 8 --fake-sni www.google.com
+--fake -1 --ttl 8 --oob 3+s
+--disorder 1 --fake -1
+--split 1+s --disorder 3+s --fake -1 --ttl 8

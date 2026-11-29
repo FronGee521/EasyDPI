@@ -19,15 +19,14 @@ to `jniLibs/<abi>/libbyedpi.so`. It is launched as a child process from `nativeL
 ## hev-socks5-tunnel (MIT) - https://github.com/heiher/hev-socks5-tunnel
 Clone with `--recursive`, build with `ndk-build` for each ABI, copy `libhev-socks5-tunnel.so`.
 `app/src/main/java/hev/htproxy/TProxyService.kt` declares `TProxyStartService(String, int)` and
-`TProxyStopService()`. The package/class name and signatures must match the pinned upstream revision
-(check its JNI source before release).
+`TProxyStopService()`, `TProxyIsRunning()`, `TProxyGetStats()`; hev's JNI_OnLoad registers all four
+(`src/hev-jni.c`: package `hev/htproxy`, class `TProxyService`, `Start (String,int)->boolean`), so all must exist.
 
 ## Checks before trusting it
 - Pin upstream commits; package their LICENSE files.
-- `EasyDpiVpnService` passes `tun.fd` and closes the ParcelFileDescriptor after `TProxyStopService()`;
-  confirm against upstream whether hev closes the fd itself.
-- UDP is not forwarded (ByeDPI is TCP-only). DNS goes through hev `mapdns` -> SOCKS5 domain names -> ByeDPI.
-- The default strategy (`--disorder 1 --tlsrec 1+s`) is only a starting point: strategies are provider-specific.
+- hev does not close an external TUN fd, so the engine closes it after `TProxyStopService()`.
+- UDP: ByeDPI supports SOCKS5 UDP ASSOCIATE; Settings -> QUIC / UDP chooses block / pass / fake. DNS goes through hev `mapdns`.
+- The default strategy is only a starting point: run Settings -> Strategy scan on your network.
 
 ## Without a PC
 `.github/workflows/build.yml` builds both native libraries and the debug APK on GitHub.

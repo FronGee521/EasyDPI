@@ -1,6 +1,7 @@
 package dev.easydpi.app.ui
 
-import androidx.compose.ui.graphics.RectangleShape
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -10,6 +11,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RectangleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -71,7 +73,10 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
     val t = Tr(settings.language == "RU")
 
     var screen by remember { mutableStateOf(Screen.HOME) }
-    var selected by remember(screen) { mutableIntStateOf(0) }
+    // Keep an independent selection for each menu. This prevents recompositions caused by
+    // settings/data updates from resetting the highlighted row to the first item.
+    val selectedByScreen = remember { mutableStateMapOf<Screen, Int>() }
+    val selected = selectedByScreen[screen] ?: 0
     var typing by remember { mutableStateOf(false) }
     var hostInput by remember { mutableStateOf("") }
     var profileName by remember { mutableStateOf("") }
@@ -107,13 +112,25 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
                 value = settings.language) {
                 vm.updateSettings { it.copy(language = if (it.language == "RU") "EN" else "RU") }
             },
+            Item(null, t.s("Scope", "Область"),
+                t.s("All: strategy on all traffic. Lists: only enabled platforms and hosts. Auto: only after a block is detected.",
+                    "All: стратегия на весь трафик. Lists: только включённые платформы и хосты. Auto: только после обнаружения блокировки."),
+                value = when (settings.scope) { "LISTS" -> "Lists"; "AUTO" -> "Auto"; else -> "All" }) {
+                vm.updateSettings { it.copy(scope = when (it.scope) { "ALL" -> "LISTS"; "LISTS" -> "AUTO"; else -> "ALL" }) }
+            },
+            Item(null, t.s("QUIC / UDP", "QUIC / UDP"),
+                t.s("Block: apps fall back to TCP (best for YouTube; Discord voice needs Pass). Pass: relay UDP. Fake: relay with fake packets.",
+                    "Block: приложения переходят на TCP (лучше для YouTube; для голоса Discord нужен Pass). Pass: пропускать UDP. Fake: с поддельными пакетами."),
+                value = when (settings.quic) { "PASS" -> "Pass"; "FAKE" -> "Fake"; else -> "Block" }) {
+                vm.updateSettings { it.copy(quic = when (it.quic) { "BLOCK" -> "PASS"; "PASS" -> "FAKE"; else -> "BLOCK" }) }
+            },
             Item(null, t.s("Profiles", "Профили"), t.s("ByeDPI strategy profiles.", "Профили стратегии ByeDPI.")) { screen = Screen.PROFILES },
             Item(null, t.s("Strategy scan", "Подбор стратегии"), t.s("Test built-in strategies and save the best one.",
                 "Проверить встроенные стратегии и сохранить лучшую.")) { screen = Screen.SCAN },
-            Item(null, t.s("Platforms", "Платформы"), t.s("Platform lists (stored, not yet applied to traffic).",
-                "Списки платформ (сохраняются, пока не применяются к трафику).")) { screen = Screen.PLATFORMS },
-            Item(null, t.s("Hosts", "Хосты"), t.s("Custom hosts (stored, not yet applied to traffic).",
-                "Свои хосты (сохраняются, пока не применяются к трафику).")) { screen = Screen.HOSTS }
+            Item(null, t.s("Platforms", "Платформы"), t.s("Platform lists, used by Scope: Lists and by the scan.",
+                "Списки платформ: для Scope Lists и для подбора.")) { screen = Screen.PLATFORMS },
+            Item(null, t.s("Hosts", "Хосты"), t.s("Custom hosts, used by Scope: Lists and by the scan.",
+                "Свои хосты: для Scope Lists и для подбора.")) { screen = Screen.HOSTS }
         )
         Screen.PLATFORMS -> defaultPlatforms.map { p ->
             val on = p.id in enabled
@@ -159,7 +176,7 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
             }
         ) + scan.results.map { r ->
             Item(null, "${r.ok}/${r.total}", r.error ?: r.args.ifBlank { t.s("(no bypass)", "(без обхода)") },
-                value = if (r.error != null) "err" else t.s("save", "сохр."), chevron = false) {
+                value = if (r.error != null) "err" else "${r.ms} ms", chevron = false) {
                 if (r.error == null && r.args.isNotBlank()) {
                     val id = "scan-" + r.args.hashCode().toString(16).replace("-", "m")
                     vm.saveProfile(StrategyProfile(id, "Scan ${r.ok}of${r.total}", r.args))
@@ -170,9 +187,16 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
         }
         Screen.LOGS -> listOf(
             Item(null, t.s("Run network check", "Проверить сеть"), t.s("Check network, validation and DNS.", "Проверить сеть, валидацию и DNS.")) { vm.runDiagnostics() },
+            Item(null, t.s("Copy log", "Копировать журнал"), t.s("Copy all lines to the clipboard.", "Скопировать все строки в буфер обмена.")) {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("EasyDPI log", logs.joinToString("\n")))
+            },
             Item(null, t.s("Clear log", "Очистить журнал"), t.s("Remove all log lines.", "Удалить все строки журнала.")) { vm.clearLogs() }
         )
-        Screen.ABOUT -> emptyList()
+        Screen.ABOUT -> listOf(
+            Item(R.drawable.ic_back, t.s("Back", "Назад"),
+                t.s("Return to the main menu.", "Вернуться в главное меню.")) { screen = Screen.HOME }
+        )
     }
     val sel = selected.coerceIn(0, (items.size - 1).coerceAtLeast(0))
     val desc = when (screen) {
@@ -198,8 +222,8 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
     val panel: (@Composable () -> Unit)? = when (screen) {
         Screen.SCAN -> ({
             val line = if (scan.running) "${scan.done + 1}/${scan.total}: ${scan.current}"
-                else if (scan.results.isEmpty()) t.s("Press Start. Takes about 2 minutes.", "Нажмите «Начать». Около 2 минут.")
-                else t.s("Done. OK saves the strategy as default profile.", "Готово. OK сохраняет стратегию профилем по умолчанию.")
+                else if (scan.results.isEmpty()) t.s("Press Start. Takes a few minutes.", "Нажмите «Начать». Займёт несколько минут.")
+                else t.s("Done. The best strategy was selected automatically. OK on a row selects it instead.", "Готово. Лучшая стратегия выбрана автоматически. OK на строке выбирает другую.")
             Text(line, color = Ui.DIM, fontFamily = Ui.MONO, fontSize = 12.sp, lineHeight = 17.sp)
         })
         Screen.LOGS -> ({
@@ -228,8 +252,8 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
             .onKeyEvent { e ->
                 if (typing || e.type != KeyEventType.KeyDown || items.isEmpty()) false
                 else when (e.key) {
-                    Key.DirectionDown -> { selected = (sel + 1).coerceAtMost(items.lastIndex); true }
-                    Key.DirectionUp -> { selected = (sel - 1).coerceAtLeast(0); true }
+                    Key.DirectionDown -> { selectedByScreen[screen] = (sel + 1).coerceAtMost(items.lastIndex); true }
+                    Key.DirectionUp -> { selectedByScreen[screen] = (sel - 1).coerceAtLeast(0); true }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         items[sel].takeIf { it.enabled }?.onClick?.invoke(); true
                     }
@@ -241,7 +265,7 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
         Shell(
             tv = maxWidth >= 700.dp, t = t, status = status, version = vm.version,
             items = items, selected = sel, desc = desc,
-            onTap = { i -> selected = i; if (items[i].enabled) items[i].onClick() },
+            onTap = { i -> selectedByScreen[screen] = i; if (items[i].enabled) items[i].onClick() },
             extra = extra, panel = panel, showGlobe = panel == null,
             scroll = scroll, panelScroll = panelScroll
         )

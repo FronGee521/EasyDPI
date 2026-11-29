@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.easydpi.app.data.*
 import dev.easydpi.app.network.EngineRuntime
 import dev.easydpi.app.network.NetworkDiagnostics
+import dev.easydpi.app.network.ScanRuntime
 import dev.easydpi.app.network.StrategyScanner
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,7 +41,20 @@ class EasyDpiViewModel(app: Application) : AndroidViewModel(app) {
         if (scanJob?.isActive == true) return
         val hosts = (enabledPlatforms.value.flatMap { platformHosts[it].orEmpty() } + this.hosts.value.map { it.hostname })
             .distinct().ifEmpty { platformHosts.getValue("youtube") }
-        scanJob = viewModelScope.launch { StrategyScanner(getApplication()).run(hosts) }
+        scanJob = viewModelScope.launch {
+            StrategyScanner(getApplication()).run(hosts)
+            autoPick()
+        }
+    }
+    /** After a full scan, saves the best strategy as profile "Auto" if it beats the no-bypass baseline. */
+    private fun autoPick() {
+        val results = ScanRuntime.state.value.results
+        val baseline = results.firstOrNull { it.args.isBlank() }?.ok ?: 0
+        val best = results.firstOrNull { it.args.isNotBlank() && it.error == null } ?: return
+        if (best.ok <= baseline) { EngineRuntime.log("scan: no strategy beat the baseline ($baseline/${best.total})"); return }
+        saveProfile(StrategyProfile("auto", "Auto ${best.ok}of${best.total}", best.args))
+        updateSettings { it.copy(defaultProfileId = "auto") }
+        EngineRuntime.log("scan: selected ${best.ok}/${best.total} in ${best.ms} ms: ${best.args}")
     }
     fun stopScan() { scanJob?.cancel() }
     fun clearLogs() = EngineRuntime.clearLogs()

@@ -14,6 +14,7 @@ import dev.easydpi.app.R
 import dev.easydpi.app.controller.ConnectionController
 import dev.easydpi.app.data.SettingsRepository
 import dev.easydpi.app.data.defaultProfiles
+import dev.easydpi.app.data.platformDomains
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,18 +46,31 @@ class EasyDpiVpnService : VpnService() {
     }
 
     private fun startTunnel() {
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+        EngineRuntime.log("step: service start")
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } catch (e: Exception) {
+            EngineRuntime.log("error: foreground service refused: ${e.javaClass.simpleName}: ${e.message}")
+            EngineRuntime.status.value = EngineStatus.Failed(e.message ?: "foreground service refused")
+            stopSelf()
+            return
+        }
         scope.launch {
             val repo = SettingsRepository(applicationContext)
             val settings = repo.settings.first()
             val profile = repo.profiles.first().firstOrNull { it.id == settings.defaultProfileId } ?: defaultProfiles.first()
+            val platforms = repo.enabledPlatforms.first()
+            val domains = platforms.flatMap { platformDomains[it].orEmpty() } + repo.hosts.first().map { it.hostname }
             val config = EngineConfig(
                 profileId = profile.id,
                 byedpiArgs = profile.args.trim().split(Regex("\\s+")).filter { it.isNotEmpty() },
-                enabledPlatforms = repo.enabledPlatforms.first(),
+                enabledPlatforms = platforms,
                 dnsMode = settings.dnsMode,
-                customDns = settings.customDns
+                customDns = settings.customDns,
+                scope = settings.scope,
+                quic = settings.quic,
+                domains = domains
             )
             controller.start(config) { establish() }
             if (EngineRuntime.status.value !is EngineStatus.Running) {
