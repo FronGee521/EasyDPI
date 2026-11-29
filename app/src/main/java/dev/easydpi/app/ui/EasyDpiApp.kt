@@ -1,5 +1,6 @@
 package dev.easydpi.app.ui
 
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
