@@ -31,4 +31,4 @@ Clone with `--recursive`, build with `ndk-build` for each ABI, copy `libhev-sock
 ## Without a PC
 `.github/workflows/build.yml` builds both native libraries and the debug APK on GitHub.
 Upload the project to a GitHub repo, open Actions -> "Build APK" -> Run workflow, then download
-the `EasyDPI-debug-apk` artifact. The hev step may need small path fixes on first run.
+the `EasyDPI-debug-apk` artifact. The workflow installs Android NDK 27.2.12479018 and builds the three configured ABIs.

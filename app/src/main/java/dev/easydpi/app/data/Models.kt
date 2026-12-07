@@ -1,7 +1,7 @@
 package dev.easydpi.app.data
 
 data class AppSettings(
-    val language: String = "EN",
+    val language: String = "RU",
     val dnsMode: String = "SYSTEM",
     val customDns: String = "",
     val autoStart: Boolean = false,

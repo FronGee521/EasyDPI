@@ -3,6 +3,7 @@ package dev.easydpi.app.data
 import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import android.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -21,7 +22,7 @@ class SettingsRepository(private val context: Context) {
         val profiles = stringSetPreferencesKey("profiles")
     }
     val settings: Flow<AppSettings> = context.store.data.map { p ->
-        AppSettings(p[K.lang] ?: "EN", p[K.dnsMode] ?: "SYSTEM",
+        AppSettings(p[K.lang] ?: "RU", p[K.dnsMode] ?: "SYSTEM",
             p[K.dns] ?: "", p[K.auto] ?: false, p[K.profile] ?: "default",
             p[K.scope] ?: "ALL", p[K.quic] ?: "BLOCK")
     }
@@ -37,7 +38,7 @@ class SettingsRepository(private val context: Context) {
     }
     suspend fun updateSettings(f: (AppSettings) -> AppSettings) {
         context.store.edit { p ->
-            val old = AppSettings(p[K.lang] ?: "EN", p[K.dnsMode] ?: "SYSTEM",
+            val old = AppSettings(p[K.lang] ?: "RU", p[K.dnsMode] ?: "SYSTEM",
                 p[K.dns] ?: "", p[K.auto] ?: false, p[K.profile] ?: "default",
             p[K.scope] ?: "ALL", p[K.quic] ?: "BLOCK")
             val n = f(old)
@@ -69,7 +70,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun saveProfile(profile: StrategyProfile) {
         context.store.edit { p ->
             val next = (p[K.profiles] ?: setOf(encodeProfile(defaultProfiles.first())))
-                .filterNot { it.substringBefore("|") == profile.id }.toMutableSet()
+                .filterNot { decodeProfile(it)?.id == profile.id }.toMutableSet()
             next.add(encodeProfile(profile))
             p[K.profiles] = next
         }
@@ -77,15 +78,39 @@ class SettingsRepository(private val context: Context) {
     suspend fun removeProfile(id: String) {
         if (id == "default") return
         context.store.edit { p ->
-            p[K.profiles] = (p[K.profiles] ?: emptySet()).filterNot { it.substringBefore("|") == id }.toSet()
+            p[K.profiles] = (p[K.profiles] ?: emptySet()).filterNot { decodeProfile(it)?.id == id }.toSet()
             if (p[K.profile] == id) p[K.profile] = "default"
         }
     }
 
-    private fun encodeProfile(p: StrategyProfile) = "${p.id}|${p.name.replace("|", " ")}|${p.args.replace("|", " ")}"
+    // Versioned Base64 format safely stores names/arguments containing separators or non-Latin text.
+    // The legacy pipe-separated format remains readable so existing user profiles are preserved.
+    private fun encodeProfile(p: StrategyProfile): String {
+        fun enc(value: String) = Base64.encodeToString(
+            value.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return "v2.${enc(p.id)}.${enc(p.name)}.${enc(p.args)}"
+    }
+
     private fun decodeProfile(raw: String): StrategyProfile? {
+        if (raw.startsWith("v2.")) {
+            return runCatching {
+                val parts = raw.split(".")
+                require(parts.size == 4)
+                fun dec(value: String) = String(
+                    Base64.decode(value, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
+                    Charsets.UTF_8
+                )
+                StrategyProfile(dec(parts[1]), dec(parts[2]),
+                    dec(parts[3]).ifBlank { DEFAULT_BYEDPI_ARGS })
+            }.getOrNull()
+        }
         val parts = raw.split("|", limit = 3)
         if (parts.size < 2) return null
-        return StrategyProfile(parts[0], parts[1], parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: DEFAULT_BYEDPI_ARGS)
+        return StrategyProfile(
+            parts[0], parts[1],
+            parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: DEFAULT_BYEDPI_ARGS
+        )
     }
 }

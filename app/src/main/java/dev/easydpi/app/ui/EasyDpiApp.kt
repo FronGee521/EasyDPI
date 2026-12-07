@@ -96,13 +96,13 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
         Screen.HOME -> listOf(
             Item(if (running || status == EngineStatus.Stopping) R.drawable.ic_stop else R.drawable.ic_play,
                 if (running || status == EngineStatus.Stopping) t.s("Stop", "Остановить") else t.s("Start", "Запустить"),
-                if (running) t.s("Stop the tunnel and return to the normal connection.", "Остановить туннель и вернуть обычное соединение.")
-                else t.s("Launch the DPI bypass tunnel for a free internet.", "Запустить туннель обхода DPI для свободного интернета."),
+                if (running) t.s("Turn off this connection.", "Выключить это подключение.")
+                else t.s("Turn on the connection using the selected settings.", "Включить подключение с выбранными параметрами."),
                 enabled = !busy) { if (running) onStop() else onStart() },
             Item(R.drawable.ic_settings, t.s("Settings", "Настройки"),
-                t.s("Language, profiles, platform lists and hosts.", "Язык, профили, списки платформ и хосты.")) { screen = Screen.SETTINGS },
-            Item(R.drawable.ic_logs, t.s("Logs", "Журнал"),
-                t.s("Engine output and network checks.", "Вывод движка и проверки сети.")) { screen = Screen.LOGS },
+                t.s("Language and connection preferences.", "Язык и параметры подключения.")) { screen = Screen.SETTINGS },
+            Item(R.drawable.ic_logs, t.s("Activity", "События"),
+                t.s("Connection events and network checks.", "История подключения и проверка интернета.")) { screen = Screen.LOGS },
             Item(R.drawable.ic_info, t.s("About", "О программе"),
                 t.s("Version, components and licenses.", "Версия, компоненты и лицензии.")) { screen = Screen.ABOUT },
             Item(R.drawable.ic_exit, t.s("Exit", "Выход"),
@@ -113,33 +113,33 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
                 value = settings.language) {
                 vm.updateSettings { it.copy(language = if (it.language == "RU") "EN" else "RU") }
             },
-            Item(null, t.s("Scope", "Область"),
-                t.s("All: strategy on all traffic. Lists: only enabled platforms and hosts. Auto: only after a block is detected.",
-                    "All: стратегия на весь трафик. Lists: только включённые платформы и хосты. Auto: только после обнаружения блокировки."),
-                value = when (settings.scope) { "LISTS" -> "Lists"; "AUTO" -> "Auto"; else -> "All" }) {
+            Item(null, t.s("Traffic mode", "Какие сайты обрабатывать"),
+                t.s("All sites: use the selected settings everywhere. Selected sites: use them only for sites in your lists. Automatic: apply them after a connection problem is detected.",
+                    "Все сайты: применять выбранные настройки ко всем сайтам. Выбранные сайты: только к адресам из ваших списков. Автоматически: применять после сбоя соединения."),
+                value = when (settings.scope) { "LISTS" -> t.s("Selected", "Выбранные"); "AUTO" -> t.s("Automatic", "Автоматически"); else -> t.s("All", "Все") }) {
                 vm.updateSettings { it.copy(scope = when (it.scope) { "ALL" -> "LISTS"; "LISTS" -> "AUTO"; else -> "ALL" }) }
             },
-            Item(null, t.s("QUIC / UDP", "QUIC / UDP"),
-                t.s("Block: apps fall back to TCP (best for YouTube; Discord voice needs Pass). Pass: relay UDP. Fake: relay with fake packets.",
-                    "Block: приложения переходят на TCP (лучше для YouTube; для голоса Discord нужен Pass). Pass: пропускать UDP. Fake: с поддельными пакетами."),
-                value = when (settings.quic) { "PASS" -> "Pass"; "FAKE" -> "Fake"; else -> "Block" }) {
+            Item(null, t.s("Fast connection mode", "Быстрые соединения"),
+                t.s("Disable: some apps switch to the usual connection method. Allow: leave this traffic unchanged. Alternate: use an additional processing method.",
+                    "Отключить: некоторые приложения перейдут на обычный способ соединения. Разрешить: не менять такие соединения. Альтернативный: использовать дополнительную обработку."),
+                value = when (settings.quic) { "PASS" -> t.s("Allow", "Разрешить"); "FAKE" -> t.s("Alternate", "Альтернативный"); else -> t.s("Disable", "Отключить") }) {
                 vm.updateSettings { it.copy(quic = when (it.quic) { "BLOCK" -> "PASS"; "PASS" -> "FAKE"; else -> "BLOCK" }) }
             },
-            Item(null, t.s("Profiles", "Профили"), t.s("ByeDPI strategy profiles.", "Профили стратегии ByeDPI.")) { screen = Screen.PROFILES },
-            Item(null, t.s("Strategy scan", "Подбор стратегии"), t.s("Test built-in strategies and save the best one.",
-                "Проверить встроенные стратегии и сохранить лучшую.")) { screen = Screen.SCAN },
-            Item(null, t.s("Platforms", "Платформы"), t.s("Platform lists, used by Scope: Lists and by the scan.",
-                "Списки платформ: для Scope Lists и для подбора.")) { screen = Screen.PLATFORMS },
-            Item(null, t.s("Hosts", "Хосты"), t.s("Custom hosts, used by Scope: Lists and by the scan.",
-                "Свои хосты: для Scope Lists и для подбора.")) { screen = Screen.HOSTS }
+            Item(null, t.s("Presets", "Наборы настроек"), t.s("Saved sets of connection settings.", "Сохранённые наборы параметров подключения.")) { screen = Screen.PROFILES },
+            Item(null, t.s("Find suitable settings", "Подобрать настройки"), t.s("Check available presets and save the one with the best test result.",
+                "Проверить варианты настроек и сохранить вариант с лучшим результатом теста.")) { screen = Screen.SCAN },
+            Item(null, t.s("Site lists", "Список сайтов"), t.s("Choose which popular sites should be included in your list.",
+                "Выберите популярные сайты, которые нужно добавить в список.")) { screen = Screen.PLATFORMS },
+            Item(null, t.s("Site addresses", "Адреса сайтов"), t.s("Add or remove website addresses.",
+                "Добавляйте и удаляйте адреса сайтов.")) { screen = Screen.HOSTS }
         )
         Screen.PLATFORMS -> defaultPlatforms.map { p ->
             val on = p.id in enabled
-            Item(null, p.displayName, t.s("OK toggles the list.", "OK переключает список."),
+            Item(null, p.displayName, t.s("Select to turn this item on or off.", "Нажмите, чтобы включить или выключить."),
                 value = if (on) "ON" else "OFF", chevron = false) { vm.setPlatform(p.id, !on) }
         }
         Screen.HOSTS -> listOf(
-            Item(null, t.s("Add host", "Добавить хост"), t.s("Add the hostname typed above.", "Добавить введённое выше имя хоста.")) {
+            Item(null, t.s("Add website", "Добавить сайт"), t.s("Save the website address entered above.", "Сохранить адрес сайта, введённый выше.")) {
                 val host = hostInput.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore("/")
                 val valid = host.length in 1..253 && host.split(".").all {
                     it.isNotBlank() && it.length <= 63 && it.first().isLetterOrDigit() && it.last().isLetterOrDigit() &&
@@ -149,15 +149,16 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
                 else EngineRuntime.log("hosts: invalid hostname")
             }
         ) + hosts.map { h ->
-            Item(null, h.hostname, t.s("OK removes this host.", "OK удаляет этот хост."),
+            Item(null, h.hostname, t.s("Select to remove this address.", "Нажмите, чтобы удалить этот адрес."),
                 value = t.s("remove", "удалить"), chevron = false) { vm.removeHost(h.hostname) }
         }
         Screen.PROFILES -> listOf(
-            Item(null, t.s("Save profile", "Сохранить профиль"),
-                t.s("Save name and ByeDPI arguments typed above.", "Сохранить имя и аргументы ByeDPI, введённые выше.")) {
+            Item(null, t.s("Save preset", "Сохранить набор"),
+                t.s("Save the name and optional advanced parameters.", "Сохранить название и дополнительные параметры.")) {
                 val name = profileName.trim().replace("|", " ")
-                val id = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
-                if (name.isNotEmpty() && name.length <= 32 && id.isNotBlank() && profileArgs.isNotBlank()) {
+                val readableId = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                val id = readableId.ifBlank { "profile-${name.hashCode().toString(16).replace("-", "m")}" }
+                if (name.isNotEmpty() && name.length <= 32 && profileArgs.isNotBlank()) {
                     vm.saveProfile(StrategyProfile(id, name, profileArgs.trim())); profileName = ""
                 }
             }
@@ -166,13 +167,13 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
                 vm.updateSettings { it.copy(defaultProfileId = p.id) }
             }
         } + (if (settings.defaultProfileId != "default") listOf(
-            Item(null, t.s("Delete selected profile", "Удалить выбранный профиль"),
-                t.s("Remove the current profile and return to Default.", "Удалить текущий профиль и вернуться к Default.")) {
+            Item(null, t.s("Delete selected preset", "Удалить выбранный набор"),
+                t.s("Delete this preset and use the standard settings.", "Удалить этот набор и вернуться к обычным настройкам.")) {
                 vm.removeProfile(settings.defaultProfileId)
             }) else emptyList())
         Screen.SCAN -> listOf(
             Item(null, if (scan.running) t.s("Stop scan", "Остановить подбор") else t.s("Start scan", "Начать подбор"),
-                t.s("Tests strategies on your enabled platforms and hosts.", "Проверяет стратегии на включённых платформах и хостах.")) {
+                t.s("Checks the available settings using the sites in your list.", "Проверяет варианты настроек на сайтах из вашего списка.")) {
                 if (scan.running) vm.stopScan() else vm.startScan()
             }
         ) + scan.results.map { r ->
@@ -187,7 +188,7 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
             }
         }
         Screen.LOGS -> listOf(
-            Item(null, t.s("Run network check", "Проверить сеть"), t.s("Check network, validation and DNS.", "Проверить сеть, валидацию и DNS.")) { vm.runDiagnostics() },
+            Item(null, t.s("Run network check", "Проверить сеть"), t.s("Check whether the internet connection and site lookup work.", "Проверить, работает ли интернет и открываются ли адреса сайтов.")) { vm.runDiagnostics() },
             Item(null, t.s("Copy log", "Копировать журнал"), t.s("Copy all lines to the clipboard.", "Скопировать все строки в буфер обмена.")) {
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("EasyDPI log", logs.joinToString("\n")))
@@ -213,9 +214,9 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
             Spacer(Modifier.height(8.dp))
         })
         Screen.PROFILES -> ({
-            Field(profileName, { profileName = it }, t.s("profile name", "имя профиля")) { typing = it }
+            Field(profileName, { profileName = it }, t.s("Preset name", "Название набора")) { typing = it }
             Spacer(Modifier.height(6.dp))
-            Field(profileArgs, { profileArgs = it }, "--disorder 1 --tlsrec 1+s") { typing = it }
+            Field(profileArgs, { profileArgs = it }, t.s("Advanced options (usually leave unchanged)", "Дополнительные параметры (обычно менять не нужно)")) { typing = it }
             Spacer(Modifier.height(8.dp))
         })
         else -> null
@@ -228,7 +229,7 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
             Text(line, color = Ui.DIM, fontFamily = Ui.MONO, fontSize = 12.sp, lineHeight = 17.sp)
         })
         Screen.LOGS -> ({
-            if (logs.isEmpty()) Text(t.s("No log lines yet.", "Журнал пуст."), color = Ui.DIM, fontFamily = Ui.MONO, fontSize = 12.sp)
+            if (logs.isEmpty()) Text(t.s("No events yet.", "Пока нет событий."), color = Ui.DIM, fontFamily = Ui.MONO, fontSize = 12.sp)
             logs.forEach { Text(it, color = Ui.FG, fontFamily = Ui.MONO, fontSize = 11.sp, lineHeight = 15.sp) }
         })
         Screen.ABOUT -> ({
@@ -237,8 +238,8 @@ fun EasyDpiApp(vm: EasyDpiViewModel, onStart: () -> Unit, onStop: () -> Unit, on
                 "EasyDPI ${vm.version}",
                 t.s("Proxy: ByeDPI (MIT)", "Прокси: ByeDPI (MIT)"),
                 t.s("Tunnel: hev-socks5-tunnel (MIT)", "Туннель: hev-socks5-tunnel (MIT)"),
-                if (missing.isEmpty()) t.s("Native components: OK", "Нативные компоненты: OK")
-                else t.s("Native components missing: ", "Нет нативных компонентов: ") + missing.joinToString()
+                if (missing.isEmpty()) t.s("Required files: available", "Необходимые файлы: найдены")
+                else t.s("Required files are missing: ", "Не найдены необходимые файлы: ") + missing.joinToString()
             )
             lines.forEach { Text(it, color = Ui.FG, fontFamily = Ui.MONO, fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp)) }
         })
@@ -282,10 +283,10 @@ private fun Shell(
 ) {
     val statusText = when (status) {
         EngineStatus.Stopped -> t.s("Stopped", "Остановлен")
-        EngineStatus.Starting -> t.s("Starting", "Запуск")
-        EngineStatus.Running -> t.s("Running", "Работает")
-        EngineStatus.Stopping -> t.s("Stopping", "Остановка")
-        is EngineStatus.Failed -> t.s("Failed", "Ошибка")
+        EngineStatus.Starting -> t.s("Connecting", "Подключение")
+        EngineStatus.Running -> t.s("Tunnel is on", "Подключение включено")
+        EngineStatus.Stopping -> t.s("Disconnecting", "Отключение")
+        is EngineStatus.Failed -> t.s("Could not connect", "Не удалось подключиться")
     }
     if (tv) {
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 20.dp)) {
@@ -392,7 +393,7 @@ private fun Brand(tv: Boolean) {
         Spacer(Modifier.width(if (tv) 28.dp else 14.dp))
         Column {
             Text("EasyDPI", color = Ui.FG, fontFamily = Ui.MONO, fontWeight = FontWeight.Bold, fontSize = if (tv) 44.sp else 30.sp)
-            Text("DPI bypass client", color = Ui.DIM, fontFamily = Ui.MONO, fontSize = if (tv) 22.sp else 13.sp)
+            Text("Connection settings", color = Ui.DIM, fontFamily = Ui.MONO, fontSize = if (tv) 22.sp else 13.sp)
         }
     }
 }
